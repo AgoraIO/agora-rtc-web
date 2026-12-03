@@ -1,0 +1,32 @@
+name: Publish Web SDK to npm
+# Default-branch entry point. Run the release workflow from the npm branch.
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: GitHub Release tag containing the package artifacts
+        required: true
+        type: string
+      dist_tag:
+        description: npm distribution tag
+        type: choice
+        options: [latest, hotfix, special]
+        default: special
+      checksums_sha256:
+        description: SHA-256 of the SHA256SUMS asset
+        required: true
+        type: string
+      dry_run:
+        description: Validate without publishing
+        type: boolean
+        default: true
+permissions: {}
+jobs:
+  select-branch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - name: Require the npm branch
+        run: |
+          echo '::error::Select the npm branch when running this workflow, or use gh workflow run publish-ng.yml --ref npm.'
+          exit 1
