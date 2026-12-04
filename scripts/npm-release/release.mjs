@@ -18,7 +18,7 @@ export function npmEnv() {
   for (const key of Object.keys(env)) if (/^npm_config_/i.test(key) || /^(NODE_AUTH_TOKEN|NPM_TOKEN)$/.test(key)) delete env[key];
   return { ...env, NPM_CONFIG_REGISTRY: config.registry, NPM_CONFIG_USERCONFIG: '/dev/null', NPM_CONFIG_GLOBALCONFIG: path.join(here, 'empty.npmrc'), NPM_CONFIG_IGNORE_SCRIPTS: 'true', NPM_CONFIG_PROVENANCE: 'false' };
 }
-const npmPublish = pkg => execFileSync('npm', ['publish', path.resolve(pkg.file), '--registry', config.registry, '--access', 'public', '--tag', pkg.distTag, '--ignore-scripts', '--provenance=false'], { env: npmEnv(), stdio: 'inherit' });
+const npmPublish = pkg => execFileSync('npm', ['publish', path.resolve(pkg.file), '--registry', config.registry, '--access', 'public', '--tag', pkg.distTag, '--ignore-scripts', '--provenance=false', '--loglevel=verbose'], { env: npmEnv(), stdio: 'inherit' });
 
 export function releaseSummary(loaded, actions, tag, distTag, dryRun) {
   const base = `https://github.com/${config.repository}/releases`;
