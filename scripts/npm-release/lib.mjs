@@ -6,10 +6,7 @@ import * as tar from 'tar';
 import semver from 'semver';
 
 export const here = path.dirname(fileURLToPath(import.meta.url));
-const readConfig = name => JSON.parse(fs.readFileSync(path.join(here, name)));
-export const config = readConfig('config.json');
-export const profileConfig = profile => readConfig(profile === 'extensions' ? 'extensions-config.json' : 'config.json');
-export const activeConfig = () => profileConfig(process.env.NPM_RELEASE_PROFILE || 'websdk');
+export const config = JSON.parse(fs.readFileSync(path.join(here, 'config.json')));
 export const check = (ok, message) => { if (!ok) throw new Error(message); };
 export const hash = (bytes, algorithm = 'sha256', encoding = 'hex') => crypto.createHash(algorithm).update(bytes).digest(encoding);
 export const safeTag = tag => { check(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/.test(tag || ''), 'Invalid Release tag'); return tag; };

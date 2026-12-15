@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { activeConfig, check, checksums, config, here, load, plan, readRegistry, safeAsset, safeTag, sameContent } from './lib.mjs';
+import { check, checksums, config, here, load, plan, readRegistry, safeAsset, safeTag, sameContent } from './lib.mjs';
 
 const gh = args => execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim();
 export function uploadArgs(dir, tag, loaded, cfg = config) {
@@ -26,7 +26,7 @@ export function releaseSummary(loaded, actions, tag, distTag, dryRun, cfg = conf
   const asset = name => `${base}/download/${tag}/${encodeURIComponent(name)}`;
   return [
     '## Release review', '',
-    `- Mode: **${dryRun ? 'DRY RUN — no npm publish' : 'REAL PUBLISH — after npm-production approval'}**`,
+    `- Mode: **${dryRun ? 'DRY RUN — no npm publish' : 'REAL PUBLISH — after npm-extensions-production approval'}**`,
     `- GitHub Release: [${tag}](${release})`,
     `- npm dist-tag: **${distTag}**`,
     `- [SHA256SUMS](${asset('SHA256SUMS')}) SHA256: \`${loaded.digest}\``, '',
@@ -71,7 +71,7 @@ export async function publish(loaded, dir, distTag, dryRun, { read = readRegistr
 }
 
 async function main() {
-  const cfg = activeConfig();
+  const cfg = config;
   const [command, ...args] = process.argv.slice(2);
   if (command === 'upload' || command === 'start') {
     const [dir, tag, distTag, option] = args;
