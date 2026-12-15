@@ -11,6 +11,12 @@ import { npmEnv, publish, releaseSummary, startArgs, uploadArgs } from '../relea
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'npm-publisher-test-'));
 let counter = 0;
+const extensionConfig = structuredClone(config);
+Object.assign(config, {
+  main: 'agora-extension-ai-denoiser',
+  allowIndependent: false,
+  packages: [...config.packages, '@agora-js/shared', '@agora-js/report', '@agora-js/media', '@agora-js/protocol'],
+});
 const pkg = (name = config.main, dependencies = {}, extra = {}) => ({ name, version: '4.30.0', repository: { type: 'git', url: `git+https://github.com/${config.repository}.git` }, dependencies, ...extra });
 const initialized = () => ({ versions: {}, 'dist-tags': {} });
 async function fixture(packages) {
@@ -86,14 +92,14 @@ test('upload batches exact artifacts; start binds checksum and passes safe struc
   const upload = uploadArgs(dir, 'npm-430-b200', loaded);
   assert.deepEqual(upload.slice(0, 5), ['release', 'create', 'npm-430-b200', path.join(dir, 'SHA256SUMS'), path.join(dir, loaded.assets[0])]);
   assert.ok(upload.includes('--latest=false'));
-  assert.equal(upload[upload.indexOf('--target') + 1], 'npm');
+  assert.equal(upload[upload.indexOf('--target') + 1], 'websdk-npm');
   assert.ok(!upload.includes('--draft'));
   assert.ok(!upload.some(arg => arg.includes('*')));
   const start = startArgs('npm-430-b200', 'special', loaded.digest, true);
   assert.ok(start.includes(`checksums_sha256=${loaded.digest}`));
   assert.ok(start.includes('dry_run=true'));
-  assert.ok(start.includes('publish-ng.yml'));
-  assert.equal(start[start.indexOf('--ref') + 1], 'npm');
+  assert.ok(start.includes('publish-extensions.yml'));
+  assert.equal(start[start.indexOf('--ref') + 1], 'websdk-npm');
   assert.ok(start.includes(config.repository));
   assert.throws(() => startArgs('x', 'unapproved', loaded.digest, false));
 });
@@ -215,6 +221,16 @@ test('approval review identifies exact artifacts, intended mode, versions and ch
   assert.match(releaseSummary(loaded, actions, 'tag', 'special', true), /DRY RUN — no npm publish/);
 });
 
+test('extension configuration accepts independent plugin and mini-game packages in one batch', async () => {
+  const extensions = extensionConfig;
+  const extensionPkg = name => pkg(name, {}, { repository: { type: 'git', url: `git+https://github.com/${extensions.repository}.git` } });
+  const dir = await fixture([extensionPkg('agora-extension-beauty-effect'), extensionPkg('agora-wechat-mini-game-rtc-sdk')]);
+  const loaded = await load(dir, undefined, extensions);
+  assert.deepEqual(loaded.packages.map(item => item.name).sort(), ['agora-extension-beauty-effect', 'agora-wechat-mini-game-rtc-sdk']);
+  const docs = Object.fromEntries(loaded.packages.map(item => [item.name, initialized()]));
+  assert.deepEqual((await plan(loaded, 'special', read(docs), extensions)).map(item => item.action), ['publish', 'publish']);
+});
+
 test('review CLI runs without OIDC even for intended real publication and exports the actual version', async () => {
   const dir = await fixture([pkg()]), loaded = await load(dir);
   const bin = path.join(dir, 'bin'); fs.mkdirSync(bin);
@@ -234,7 +250,7 @@ else if (args[0] === 'release' && args[1] === 'download') {
   const preload = path.join(dir, 'registry.mjs');
   fs.writeFileSync(preload, `globalThis.fetch = async () => ({ status: 200, ok: true, json: async () => ({ versions: {}, 'dist-tags': {} }) });\n`);
   const output = path.join(dir, 'outputs.txt'), summary = path.join(dir, 'summary.md');
-  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, RUNNER_TEMP: dir, GITHUB_REPOSITORY: config.repository, GITHUB_REF: 'refs/heads/npm', GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: summary };
+  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, RUNNER_TEMP: dir, GITHUB_REPOSITORY: config.repository, GITHUB_REF: 'refs/heads/websdk-npm', GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: summary };
   for (const key of ['ACTIONS_ID_TOKEN_REQUEST_URL', 'ACTIONS_ID_TOKEN_REQUEST_TOKEN', 'NPM_TOKEN', 'NODE_AUTH_TOKEN']) delete env[key];
   const script = path.resolve(import.meta.dirname, '../release.mjs');
   execFileSync(process.execPath, ['--import', preload, script, 'review', 'npm-4.30.0-b200', 'special', loaded.digest, 'false'], { env, stdio: 'pipe' });

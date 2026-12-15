@@ -1,7 +1,15 @@
 {
-  "repository": "AgoraIO/agora-rtc-web",
+  "repository": "qiaojin923/agora-rtc-web",
   "registry": "https://registry.npmjs.org/",
-  "main": "agora-rtc-sdk-ng",
+  "releaseBranch": "websdk-npm",
+  "workflow": "publish-extensions.yml",
+  "main": null,
+  "allowIndependent": true,
   "distTags": ["latest", "hotfix", "special"],
-  "packages": ["agora-rtc-sdk-ng", "@agora-js/shared", "@agora-js/report", "@agora-js/media", "@agora-js/protocol"]
+  "packages": [
+    "agora-extension-ai-denoiser",
+    "agora-extension-beauty-effect",
+    "agora-extension-virtual-background",
+    "agora-wechat-mini-game-rtc-sdk"
+  ]
 }
