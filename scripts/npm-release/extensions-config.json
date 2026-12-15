@@ -1,0 +1,15 @@
+{
+  "repository": "qiaojin923/agora-rtc-web",
+  "registry": "https://registry.npmjs.org/",
+  "releaseBranch": "websdk-npm",
+  "workflow": "publish-extensions.yml",
+  "main": null,
+  "allowIndependent": true,
+  "distTags": ["latest", "hotfix", "special"],
+  "packages": [
+    "agora-extension-ai-denoiser",
+    "agora-extension-beauty-effect",
+    "agora-extension-virtual-background",
+    "agora-wechat-mini-game-rtc-sdk"
+  ]
+}

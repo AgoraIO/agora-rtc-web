@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - '.github/workflows/*ng*.yml'
+      - '.github/workflows/publish-extensions.yml'
+      - 'scripts/npm-release/extensions-config.json'
       - 'scripts/npm-release/**'
 permissions:
   contents: read

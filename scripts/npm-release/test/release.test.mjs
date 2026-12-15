@@ -6,7 +6,7 @@ import path from 'node:path';
 import http from 'node:http';
 import { execFileSync } from 'node:child_process';
 import * as tar from 'tar';
-import { checksums, config, hash, inspect, load, order, plan, readRegistry, safeAsset, safeTag } from '../lib.mjs';
+import { checksums, config, hash, inspect, load, order, plan, profileConfig, readRegistry, safeAsset, safeTag } from '../lib.mjs';
 import { npmEnv, publish, releaseSummary, startArgs, uploadArgs } from '../release.mjs';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'npm-publisher-test-'));
@@ -213,6 +213,16 @@ test('approval review identifies exact artifacts, intended mode, versions and ch
     assert.ok(summary.includes(p.sha256));
   }
   assert.match(releaseSummary(loaded, actions, 'tag', 'special', true), /DRY RUN — no npm publish/);
+});
+
+test('extensions profile accepts independent plugin and mini-game packages in one batch', async () => {
+  const extensions = profileConfig('extensions');
+  const extensionPkg = name => pkg(name, {}, { repository: { type: 'git', url: `git+https://github.com/${extensions.repository}.git` } });
+  const dir = await fixture([extensionPkg('agora-extension-beauty-effect'), extensionPkg('agora-wechat-mini-game-rtc-sdk')]);
+  const loaded = await load(dir, undefined, extensions);
+  assert.deepEqual(loaded.packages.map(item => item.name).sort(), ['agora-extension-beauty-effect', 'agora-wechat-mini-game-rtc-sdk']);
+  const docs = Object.fromEntries(loaded.packages.map(item => [item.name, initialized()]));
+  assert.deepEqual((await plan(loaded, 'special', read(docs), extensions)).map(item => item.action), ['publish', 'publish']);
 });
 
 test('review CLI runs without OIDC even for intended real publication and exports the actual version', async () => {

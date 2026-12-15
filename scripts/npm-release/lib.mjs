@@ -6,7 +6,10 @@ import * as tar from 'tar';
 import semver from 'semver';
 
 export const here = path.dirname(fileURLToPath(import.meta.url));
-export const config = JSON.parse(fs.readFileSync(path.join(here, 'config.json')));
+const readConfig = name => JSON.parse(fs.readFileSync(path.join(here, name)));
+export const config = readConfig('config.json');
+export const profileConfig = profile => readConfig(profile === 'extensions' ? 'extensions-config.json' : 'config.json');
+export const activeConfig = () => profileConfig(process.env.NPM_RELEASE_PROFILE || 'websdk');
 export const check = (ok, message) => { if (!ok) throw new Error(message); };
 export const hash = (bytes, algorithm = 'sha256', encoding = 'hex') => crypto.createHash(algorithm).update(bytes).digest(encoding);
 export const safeTag = tag => { check(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/.test(tag || ''), 'Invalid Release tag'); return tag; };
@@ -31,7 +34,7 @@ export function checksums(dir, expectedDigest) {
   return { digest, assets: [...assets] };
 }
 
-export async function inspect(file) {
+export async function inspect(file, cfg = config) {
   let bytes, failure;
   await tar.t({ file, strict: true, onReadEntry(entry) {
     if (entry.path !== 'package/package.json') { entry.resume(); return; }
@@ -44,24 +47,24 @@ export async function inspect(file) {
   if (failure) throw failure;
   check(bytes, 'Missing package/package.json');
   const pkg = JSON.parse(Buffer.concat(bytes));
-  check(config.packages.includes(pkg.name), `Package not approved in config.json: ${pkg.name}`);
+  const approved = cfg.packages.includes(pkg.name) || (cfg.packagePatterns || []).some(pattern => new RegExp(pattern).test(pkg.name));
+  check(approved, `Package not approved in release profile: ${pkg.name}`);
   check(!pkg.private && semver.valid(pkg.version) === pkg.version, `Invalid/private package: ${pkg.name}`);
   const repo = typeof pkg.repository === 'string' ? pkg.repository : pkg.repository?.url;
-  check(typeof repo === 'string' && repo.replace(/^git\+/, '').replace(/\.git$/, '').replace(/\/$/, '') === `https://github.com/${config.repository}`, `repository must match ${config.repository}: ${pkg.name}`);
+  check(typeof repo === 'string' && repo.replace(/^git\+/, '').replace(/\.git$/, '').replace(/\/$/, '') === `https://github.com/${cfg.repository}`, `repository must match ${cfg.repository}: ${pkg.name}`);
   for (const [key, value] of Object.entries(pkg.publishConfig || {})) {
-    check((key === 'registry' && value.replace(/\/$/, '') === config.registry.replace(/\/$/, '')) || (key === 'access' && value === 'public') || (key === 'provenance' && value === false), `Conflicting publishConfig.${key}: ${pkg.name}`);
+    check((key === 'registry' && value.replace(/\/$/, '') === cfg.registry.replace(/\/$/, '')) || (key === 'access' && value === 'public') || (key === 'provenance' && value === false), `Conflicting publishConfig.${key}: ${pkg.name}`);
   }
   for (const [name, range] of edges(pkg)) {
     check(typeof range === 'string' && semver.validRange(range) !== null, `Non-public dependency: ${name}@${range}`);
-    if (name.startsWith('@agora-js/')) check(config.packages.includes(name), `Add new package to config.json and configure its npm Trusted Publisher: ${name}`);
+    if (name.startsWith('@agora-js/')) check(cfg.packages.includes(name), `Add new package to the release profile and configure its npm Trusted Publisher: ${name}`);
   }
   return pkg;
 }
 
-export function order(packages) {
+export function order(packages, cfg = config) {
   const byName = new Map(packages.map(pkg => [pkg.name, pkg]));
   check(byName.size === packages.length, 'Duplicate package name');
-  check(byName.has(config.main), 'Missing main package');
   const result = [], active = new Set(), seen = new Set();
   function visit(pkg) {
     check(!active.has(pkg.name), `Dependency cycle: ${pkg.name}`);
@@ -73,22 +76,26 @@ export function order(packages) {
     }
     active.delete(pkg.name); seen.add(pkg.name); result.push(pkg);
   }
-  visit(byName.get(config.main));
-  check(seen.size === packages.length, 'Unrelated tgz in directory; use only this SDK release and its dependencies');
+  if (cfg.main) { check(byName.has(cfg.main), 'Missing main package'); visit(byName.get(cfg.main)); }
+  if (cfg.allowIndependent) {
+    for (const pkg of packages) if (!seen.has(pkg.name)) visit(pkg);
+  } else {
+    check(seen.size === packages.length, 'Unrelated tgz in directory; use only this SDK release and its dependencies');
+  }
   return result;
 }
 
-export async function load(dir, expectedDigest) {
+export async function load(dir, expectedDigest, cfg = config) {
   const sums = checksums(dir, expectedDigest), packages = [];
   for (const asset of sums.assets) {
     const bytes = fs.readFileSync(path.join(dir, asset));
-    packages.push({ ...await inspect(path.join(dir, asset)), asset, integrity: `sha512-${hash(bytes, 'sha512', 'base64')}`, sha256: hash(bytes) });
+    packages.push({ ...await inspect(path.join(dir, asset), cfg), asset, integrity: `sha512-${hash(bytes, 'sha512', 'base64')}`, sha256: hash(bytes) });
   }
-  return { ...sums, packages: order(packages) };
+  return { ...sums, packages: order(packages, cfg) };
 }
 
-export async function readRegistry(name) {
-  const response = await fetch(config.registry + encodeURIComponent(name), { headers: { accept: 'application/vnd.npm.install-v1+json' }, signal: AbortSignal.timeout(30000) });
+export async function readRegistry(name, cfg = config) {
+  const response = await fetch(cfg.registry + encodeURIComponent(name), { headers: { accept: 'application/vnd.npm.install-v1+json' }, signal: AbortSignal.timeout(30000) });
   if (response.status === 404) return null;
   check(response.ok, `npm registry HTTP ${response.status}: ${name}`);
   return response.json();
@@ -105,8 +112,8 @@ export async function sameContent(remote, local) {
   check(response.ok && hash(Buffer.from(await response.arrayBuffer())) === local.sha256, `Published bytes conflict: ${local.name}@${local.version}`);
 }
 
-export async function plan(loaded, distTag, read = readRegistry) {
-  check(config.distTags.includes(distTag), `Use ${config.distTags.join(', ')}`);
+export async function plan(loaded, distTag, read = readRegistry, cfg = config) {
+  check(cfg.distTags.includes(distTag), `Use ${cfg.distTags.join(', ')}`);
   const cache = new Map(), get = async name => { if (!cache.has(name)) cache.set(name, await read(name)); return cache.get(name); };
   const names = new Set(loaded.packages.map(pkg => pkg.name)), actions = [];
   for (const pkg of loaded.packages) {
@@ -115,9 +122,9 @@ export async function plan(loaded, distTag, read = readRegistry) {
     check(remote?.versions && remote['dist-tags'], `Initialize package on npm before OIDC: ${pkg.name}`);
     const existing = remote.versions[pkg.version], current = remote['dist-tags'][distTag];
     if (existing) await sameContent(existing, pkg);
-    if (distTag === 'latest' && current && (!existing || pkg.name === config.main)) check(semver.valid(current) && semver.lte(current, pkg.version), `Would move latest backwards: ${pkg.name}`);
-    if (existing && pkg.name === config.main) check(current === pkg.version, `Existing main version has a different ${distTag}; ask npm maintainer to correct dist-tag explicitly`);
-    for (const [name, range] of edges(pkg)) if (config.packages.includes(name) && !names.has(name)) {
+    if (distTag === 'latest' && current) check(semver.valid(current) && semver.lte(current, pkg.version), `Would move latest backwards: ${pkg.name}`);
+    if (existing && cfg.main && pkg.name === cfg.main) check(current === pkg.version, `Existing main version has a different ${distTag}; ask npm maintainer to correct dist-tag explicitly`);
+    for (const [name, range] of edges(pkg)) if (cfg.packages.includes(name) && !names.has(name)) {
       const dependency = await get(name);
       check(dependency?.versions && semver.maxSatisfying(Object.keys(dependency.versions), range), `Missing internal dependency: ${name}@${range}; include its tgz or publish it first`);
     }
