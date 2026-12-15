@@ -1,0 +1,32 @@
+name: Publish extensions and mini-game packages to npm
+# Default-branch entry point. Run the full release workflow from websdk-npm.
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: GitHub Release tag containing the package artifacts
+        required: true
+        type: string
+      dist_tag:
+        description: npm distribution tag
+        type: choice
+        options: [latest, hotfix, special]
+        default: special
+      checksums_sha256:
+        description: SHA-256 of the SHA256SUMS asset
+        required: true
+        type: string
+      dry_run:
+        description: Validate without publishing
+        type: boolean
+        default: true
+permissions: {}
+jobs:
+  select-branch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - name: Require the websdk-npm branch
+        run: |
+          echo '::error::Select the websdk-npm branch when running this workflow, or use gh workflow run publish-extensions.yml --ref websdk-npm.'
+          exit 1
