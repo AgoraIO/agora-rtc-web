@@ -10,6 +10,12 @@
     "agora-extension-ai-denoiser",
     "agora-extension-beauty-effect",
     "agora-extension-virtual-background",
-    "agora-wechat-mini-game-rtc-sdk"
+    "agora-wechat-mini-game-rtc-sdk",
+    "agora-extension-pvc",
+    "agora-extension-spatial-audio",
+    "agora-extension-super-clarity",
+    "agora-extension-video-compositor",
+    "agora-extension-video-watermark",
+    "agora-rte-extension"
   ]
 }
